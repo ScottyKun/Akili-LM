@@ -1,0 +1,200 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Palette Akili — extraite des maquettes (crème chaud / vert olive), approximative :
+       à affiner avec les valeurs de marque exactes si Andy a des swatches Figma. */
+    --background: 38 45% 94%;
+    --foreground: 30 15% 15%;
+
+    --card: 40 60% 98%;
+    --card-foreground: 30 15% 15%;
+
+    --popover: 40 60% 98%;
+    --popover-foreground: 30 15% 15%;
+
+    --primary: 85 30% 26%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 38 40% 90%;
+    --secondary-foreground: 30 15% 15%;
+
+    --muted: 38 40% 96%;
+    --muted-foreground: 30 10% 40%;
+
+    --accent: 35 33% 41%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 70% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 38 35% 77%;
+    --input: 38 35% 77%;
+    --ring: 85 30% 26%;
+
+    /* Brand : ton du wordmark "AKILI" et des accents dorés */
+    --brand: 35 33% 41%;
+    --brand-foreground: 0 0% 100%;
+
+    --radius: 1.25rem;
+
+    --sidebar-background: 0 0% 98%;
+
+    --sidebar-foreground: 240 5.3% 26.1%;
+
+    --sidebar-primary: 240 5.9% 10%;
+
+    --sidebar-primary-foreground: 0 0% 98%;
+
+    --sidebar-accent: 240 4.8% 95.9%;
+
+    --sidebar-accent-foreground: 240 5.9% 10%;
+
+    --sidebar-border: 220 13% 91%;
+
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@layer base {
+  /* Réglages de lecture de l'élève (voir contexts/ReadingPreferencesContext.tsx). Rem-based : tout suit la taille. */
+  html[data-reading] {
+    font-size: calc(var(--reading-scale, 1) * 100%);
+  }
+  html[data-reading] body {
+    font-family: var(--reading-font, inherit);
+    letter-spacing: var(--reading-letter-spacing, normal);
+    word-spacing: var(--reading-word-spacing, normal);
+  }
+  html[data-reading-lh] p,
+  html[data-reading-lh] li,
+  html[data-reading-lh] blockquote {
+    line-height: var(--reading-line-height);
+  }
+
+  /* Couleurs des chiffres par rang et des fonctions grammaticales (composants de blocs). */
+  :root {
+    --num-hundreds: #1f6fd1;
+    --num-tens: #e8780a;
+    --num-units: #1b8a3a;
+    --num-thousands-bg: #ffd9a8;
+    --num-thousands-tens: #a64b00;
+    --num-comma: #d01c1c;
+    --num-decimal: #7b3fc4;
+    --gram-subject: #7b3fc4;
+    --gram-verb: #d01c1c;
+    --gram-complement: #c2410c;
+    --gram-adjective: #e8780a;
+    --gram-determiner: #0f766e;
+    --gram-radical: #d01c1c;
+    --gram-ending: #1f6fd1;
+    --gram-time: #1b8a3a;
+    --block-example: 142 45% 94%;
+    --block-tip: 45 90% 90%;
+    --block-reminder: 210 70% 95%;
+    --block-definition: 270 50% 96%;
+    /* Branches des cartes mentales : une couleur vive par branche */
+    --branch-1: #e5383b;
+    --branch-2: #f08c00;
+    --branch-3: #1f6fd1;
+    --branch-4: #d6336c;
+    --branch-5: #2b9348;
+  }
+  .dark {
+    --num-hundreds: #6aa8ff;
+    --num-tens: #ffa64d;
+    --num-units: #4fd17a;
+    --num-thousands-bg: #5a3a12;
+    --num-thousands-tens: #ffc285;
+    --num-comma: #ff6b6b;
+    --num-decimal: #b88cff;
+    --gram-subject: #b88cff;
+    --gram-verb: #ff6b6b;
+    --gram-complement: #fb923c;
+    --gram-adjective: #ffa64d;
+    --gram-determiner: #5eead4;
+    --gram-radical: #ff6b6b;
+    --gram-ending: #6aa8ff;
+    --gram-time: #4fd17a;
+    --block-example: 142 30% 16%;
+    --block-tip: 45 40% 18%;
+    --block-reminder: 210 35% 18%;
+    --block-definition: 270 25% 18%;
+    --branch-1: #ff6b6b;
+    --branch-2: #ffa94d;
+    --branch-3: #6aa8ff;
+    --branch-4: #f783ac;
+    --branch-5: #69db7c;
+  }
+
+  /* Formules KaTeX : un peu plus grandes que le texte ; fractions colorées (code couleur des chiffres). */
+  .akili-math .katex {
+    font-size: 1.15em;
+  }
+  .akili-math .frac-num {
+    color: var(--num-tens);
+    font-weight: 600;
+  }
+  .akili-math .frac-den {
+    color: var(--num-units);
+    font-weight: 600;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+/* Impression d'une fiche de révision : A4 paysage, sans la barre de navigation */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

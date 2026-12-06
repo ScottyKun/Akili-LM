@@ -1,0 +1,526 @@
+{
+  "name": "InsightsLM - Generate Notebook Details",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "0c488f50-8d6a-48a0-b056-5f7cfca9efe2",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        144,
+        -208
+      ],
+      "id": "010f9da2-e94a-4eeb-8abc-7a11b5df02d3",
+      "name": "Webhook",
+      "webhookId": "0c488f50-8d6a-48a0-b056-5f7cfca9efe2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "4U9UGZuVEypFTw95",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        -208
+      ],
+      "id": "d617ebc0-0500-403b-babc-205733ce36a4",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extracted_text }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Tu prépares la page d'accueil d'un cours pour un collégien ou un lycéen, à partir du texte du document fourni. Réponds en français, uniquement en JSON.\n\nProduis :\n- title : un titre court et clair pour le cours\n- summary : un résumé en texte simple, 3 à 5 phrases\n- summary_blocks : le même résumé découpé en blocs typés (voir ci-dessous), 3 notions au plus\n- key_terms : les 3 à 6 mots importants du cours, écrits exactement comme dans le résumé\n- notebook_icon : un emoji UTF-8 adapté (exemple : 🏆)\n- background_color : une couleur parmi slate, gray, zinc, neutral, stone, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet, purple, fuchsia, pink, rose\n- example_questions : 5 questions qu'un élève pourrait poser sur ce cours, 10 mots maximum chacune\n\nBlocs possibles dans summary_blocks (champ type) : paragraph (text), definition (term + text), steps (title facultatif + items), example (text), reminder (text : rappel court), tip (text : astuce anti-erreur), table (columns + rows), annotated (segments avec role : subject, verb, complement, adjective, determiner, radical, ending, time_marker). Commence par un paragraph qui dit de quoi parle le cours. Formules en LaTeX entre $...$. Jamais de HTML, de couleur ni de mise en forme : l'affichage s'en charge.\n{{ ($('Resolve Adaptation').first().json.ctx || {}).enabled ? '\\n' + ($('Resolve Adaptation').first().json.ctx || {}).system_fragment + '\\n- Phrases de ' + (($('Resolve Adaptation').first().json.ctx || {}).constraints || {}).max_sentence_words + ' mots maximum.' : '' }}"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.6,
+      "position": [
+        1472,
+        -208
+      ],
+      "id": "66e19df1-eae3-43f0-93d1-56def58c1432",
+      "name": "Generate Title & Description"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"title\": {\n      \"type\": \"string\"\n    },\n    \"summary\": {\n      \"type\": \"string\"\n    },\n    \"summary_blocks\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"type\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"paragraph\",\n              \"definition\",\n              \"steps\",\n              \"example\",\n              \"reminder\",\n              \"tip\",\n              \"table\",\n              \"annotated\"\n            ]\n          },\n          \"text\": {\n            \"type\": \"string\"\n          },\n          \"term\": {\n            \"type\": \"string\"\n          },\n          \"title\": {\n            \"type\": \"string\"\n          },\n          \"items\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\"\n            }\n          },\n          \"columns\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\"\n            }\n          },\n          \"rows\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"array\",\n              \"items\": {\n                \"type\": \"string\"\n              }\n            }\n          },\n          \"segments\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"object\",\n              \"properties\": {\n                \"text\": {\n                  \"type\": \"string\"\n                },\n                \"role\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"text\"\n              ]\n            }\n          }\n        },\n        \"required\": [\n          \"type\"\n        ]\n      }\n    },\n    \"key_terms\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"notebook_icon\": {\n      \"type\": \"string\"\n    },\n    \"background_color\": {\n      \"type\": \"string\"\n    },\n    \"example_questions\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    }\n  },\n  \"required\": [\n    \"title\",\n    \"summary\",\n    \"notebook_icon\",\n    \"background_color\",\n    \"example_questions\"\n  ]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1616,
+        32
+      ],
+      "id": "5800e2a7-6e7f-4227-a124-43d05b2a8542",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "options": {
+          "temperature": "={{ ($('Resolve Adaptation').first().json.ctx || {}).enabled ? 0.3 : 0.7 }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1504,
+        32
+      ],
+      "id": "fb70591a-e3fb-4430-8902-70da6a397200",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "ku70tgxt3y7Z5GbZ",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "LA7siAKNhPMXBeCk",
+          "mode": "list",
+          "cachedResultName": "InsightsLM - Extract Text"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "filePath": "={{ $('Webhook').first().json.body.filePath }}"
+          },
+          "matchingColumns": [
+            "filePath"
+          ],
+          "schema": [
+            {
+              "id": "filePath",
+              "displayName": "filePath",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "df36e109-47a6-4f1b-a775-740b4b3ceb7e",
+      "name": "Extract Text"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a25d08b6-2c99-4e08-af5f-62b13e6c4fdb",
+              "leftValue": "={{ $('Webhook').first().json.body.sourceType }}",
+              "rightValue": "=text",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "3b5d5dce-76c4-445a-bab7-53c2114d52be",
+              "leftValue": "={{ $('Webhook').first().json.body.sourceType }}",
+              "rightValue": "website",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        592,
+        -208
+      ],
+      "id": "fdb03c27-aa2b-4ce4-a627-100599928646",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ea61516d-9144-4b4b-904e-cf280d5bd08d",
+              "leftValue": "={{ $('Webhook').first().json.body.sourceType }}",
+              "rightValue": "text",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        816,
+        -304
+      ],
+      "id": "3fe02905-4fd7-45bc-bdec-72de6a6d8a97",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c5924d7e-6185-49a5-b61c-d244a40bd9b2",
+              "name": "=extracted_text",
+              "value": "={{ $('Webhook').first().json.body.content }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        -400
+      ],
+      "id": "6ca2f532-9da2-46cf-a88e-edc2264fd3a7",
+      "name": "Set Text"
+    },
+    {
+      "parameters": {
+        "url": "=https://r.jina.ai/{{ $('Webhook').first().json.body.filePath }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1024,
+        -208
+      ],
+      "id": "7f96ba8f-875b-4368-9022-94c06acd9936",
+      "name": "Fetch Webpage with Jina.ai"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c5924d7e-6185-49a5-b61c-d244a40bd9b2",
+              "name": "=extracted_text",
+              "value": "={{ $json.data.content }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        -208
+      ],
+      "id": "0e106e48-8a5c-4142-8906-e2b5291d11e2",
+      "name": "Set Text1"
+    },
+    {
+      "parameters": {
+        "content": "[![The AI Automators](https://www.theaiautomators.com/wp-content/uploads/2025/03/gray-logo.png)](https://www.theaiautomators.com/)\n## InsightsLM\nhttps://github.com/theaiautomators/insights-lm-public",
+        "height": 220,
+        "width": 280,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        144,
+        -576
+      ],
+      "id": "b0e56210-db45-4b10-b513-ddbac2e7d222",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT akili.adaptation_context($1::uuid, 'summary,title', NULLIF($2, '')) AS ctx;",
+        "options": {
+          "queryReplacement": "={{ [ $json.body.user_id || '00000000-0000-0000-0000-000000000000', $json.body.subject_code || '' ] }}"
+        }
+      },
+      "id": "569e1c22-b2d9-4516-9627-325571ff4105",
+      "name": "Resolve Adaptation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        256,
+        -208
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres Akili n8n"
+        }
+      },
+      "notes": "Règles d'adaptation de l'élève (vides s'il n'en a pas). En cas d'erreur, le contenu est généré sans adaptation."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT akili.record_generation($1::uuid, 'SUMMARY', $2, $3);",
+        "options": {
+          "queryReplacement": "={{ [ $('Webhook').first().json.body.user_id, $('Webhook').first().json.body.notebook_id, ($('Resolve Adaptation').first().json.ctx || {}).signature || '' ] }}"
+        }
+      },
+      "id": "6b3bdb47-444c-4729-ac34-a9c3000ad6a5",
+      "name": "Record Generation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1696,
+        16
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres Akili n8n"
+        }
+      },
+      "notes": "Garde la signature des skills côté Akili (jamais dans public.notebooks). Sans effet si user_id est absent."
+    },
+    {
+      "parameters": {
+        "content": "## Generate Notebook Details (adaptations)\n\nAppelé par l'Edge Function generate-notebook-content, qui envoie maintenant user_id, notebook_id et subject_code.\n\n1. **Resolve Adaptation** : règles de l'élève pour le résumé et le titre.\n2. Le modèle produit le titre, le résumé (texte + **summary_blocks**), les mots-clés, l'emoji, la couleur, les questions d'exemple.\n3. **Record Generation** trace la signature côté Akili.\n\nL'Edge Function enregistre le résultat dans public.notebooks (dont summary_blocks).",
+        "height": 300,
+        "width": 520,
+        "color": 5
+      },
+      "id": "16d8f0de-6f72-43bd-828f-63c58303028a",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -620
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Resolve Adaptation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Title & Description": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Record Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate Title & Description",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Title & Description",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Generate Title & Description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Set Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Webpage with Jina.ai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Text": {
+      "main": [
+        [
+          {
+            "node": "Generate Title & Description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Webpage with Jina.ai": {
+      "main": [
+        [
+          {
+            "node": "Set Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Text1": {
+      "main": [
+        [
+          {
+            "node": "Generate Title & Description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Adaptation": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

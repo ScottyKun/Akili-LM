@@ -1,0 +1,100 @@
+# Configuration du backend Akili.
+# Les valeurs viennent des variables d'environnement ; en local, d'un fichier backend/.env
+# (copie de .env.example, format KEY=valeur, sans guillemets).
+
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+spring:
+  application:
+    name: akili-api
+  config:
+    import: optional:file:.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    url: ${DATASOURCE_URL}
+    username: ${DATASOURCE_USERNAME}
+    password: ${DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DATASOURCE_POOL_SIZE:5}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # le schéma est piloté par Flyway, jamais par Hibernate
+    properties:
+      hibernate:
+        default_schema: akili
+        jdbc:
+          time_zone: UTC
+
+  # Le backend ne possède que le schéma `akili`.
+  # Les tables Supabase (public.*) restent gérées par supabase/migrations.
+  flyway:
+    schemas: akili
+    default-schema: akili
+    create-schemas: true
+    locations: classpath:db/migration
+
+akili:
+  supabase:
+    # URL du projet : https://<ref>.supabase.co (ou http://127.0.0.1:54321 avec `supabase start`)
+    url: ${SUPABASE_URL}
+    # Optionnel : secret JWT « legacy » (HS256). Inutile si le projet utilise les signing keys asymétriques.
+    jwt-secret: ${SUPABASE_JWT_SECRET:}
+    jwt-audience: authenticated
+    # Clé publique (sb_publishable_… / ex-clé anon) : nécessaire pour lire les cours de l'élève via l'API REST Supabase.
+    publishable-key: ${SUPABASE_PUBLISHABLE_KEY:}
+  # Fuseau qui découpe les journées (série, bonus du jour, limite quotidienne)
+  timezone: ${AKILI_TIMEZONE:Europe/Paris}
+  # Séances de révision générées par le backend (les quiz du Studio passent par l'Edge Function generate-quiz).
+  # Les anciennes variables QUIZ_* restent acceptées.
+  generation:
+    # none | openai-compatible | n8n
+    generator: ${SESSION_GENERATOR:${QUIZ_GENERATOR:none}}
+    max-content-chars: ${SESSION_MAX_CONTENT_CHARS:${QUIZ_MAX_CONTENT_CHARS:12000}}
+    timeout: ${SESSION_TIMEOUT:${QUIZ_TIMEOUT:180s}}
+    # Nouvel essai si la réponse du modèle est inexploitable (1 = pas de nouvel essai)
+    max-attempts: ${SESSION_MAX_ATTEMPTS:2}
+    n8n:
+      webhook-url: ${SESSION_N8N_WEBHOOK_URL:${QUIZ_N8N_WEBHOOK_URL:}}
+      auth-header: ${SESSION_N8N_AUTH_HEADER:${QUIZ_N8N_AUTH_HEADER:}}
+    openai:
+      # Ollama local : http://localhost:11434/v1 · Mistral : https://api.mistral.ai/v1
+      base-url: ${SESSION_LLM_BASE_URL:${QUIZ_LLM_BASE_URL:}}
+      api-key: ${SESSION_LLM_API_KEY:${QUIZ_LLM_API_KEY:}}
+      model: ${SESSION_LLM_MODEL:${QUIZ_LLM_MODEL:mistral-small-latest}}
+      temperature: ${SESSION_LLM_TEMPERATURE:${QUIZ_LLM_TEMPERATURE:0.4}}
+      # json_schema (sortie forcée au format attendu, recommandé avec Ollama) | json_object | none
+      response-format: ${SESSION_LLM_RESPONSE_FORMAT:json_schema}
+  # Workflows n8n appelés par le backend (le navigateur n'appelle plus n8n directement).
+  n8n:
+    # Webhook du workflow « AkiliLM - Quiz Generation » (ex. https://n8n.mondomaine.fr/webhook/generate-quiz)
+    quiz-webhook-url: ${N8N_QUIZ_WEBHOOK_URL:}
+    # Webhook du workflow « AkiliLM - Fiches de revision » (ex. https://n8n.mondomaine.fr/webhook/generate-revision-sheet)
+    sheet-webhook-url: ${N8N_SHEET_WEBHOOK_URL:}
+    # Même valeur que le credential « Header Auth » des webhooks n8n (ex. « Bearer xxxxx »)
+    auth-header: ${N8N_AUTH_HEADER:}
+    timeout: ${N8N_TIMEOUT:180s}
+  cors:
+    # Liste séparée par des virgules
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.akili: INFO

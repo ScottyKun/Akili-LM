@@ -1,0 +1,633 @@
+{
+  "name": "AkiliLM - Quiz Generation",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AkiliLM - Quiz Generation (adaptations)\n\nAppelé par le backend Spring Boot (POST /api/studio/quizzes), plus par le navigateur.\n\n1. **Resolve Adaptation** lit `akili.adaptation_context(user_id, 'quiz', subject_code)` : règles de rédaction, contraintes, signature des skills. Élève sans adaptation : fragment vide, même chemin.\n2. **Build Quiz Prompt** construit le prompt (nombre de questions, types autorisés, règles).\n3. **Parse and Check** vérifie le JSON et les contraintes ; une relance au plus avec la liste des erreurs.\n4. La réponse finale renvoie quiz_id et signature au backend, qui garde la signature hors de portée de l'élève.\n\nCredentials : Header Auth (même secret que N8N_AUTH_HEADER du backend), Supabase, OpenAI, **Postgres Akili n8n** (rôle akili_n8n, lecture de la fonction seulement).",
+        "width": 400,
+        "color": 7,
+        "height": 420
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -440
+      ],
+      "id": "8e25952e-9782-4f40-8f86-9f1ef31ec2f5",
+      "name": "Documentation"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-quiz",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        32
+      ],
+      "id": "9ef6c1d2-10b0-4ad4-90b3-f23f913595e9",
+      "name": "Webhook - Generate Quiz",
+      "webhookId": "generate-quiz",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "4U9UGZuVEypFTw95",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "sources",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "notebook_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Webhook - Generate Quiz').first().json.body.notebook_id }}"
+            },
+            {
+              "keyName": "processing_status",
+              "condition": "eq",
+              "keyValue": "completed"
+            }
+          ]
+        },
+        "filterType": "manual",
+        "matchType": "allFilters"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        32
+      ],
+      "id": "4b338b62-9f16-40d5-9deb-9e80a18c098f",
+      "name": "Get Sources from Notebook",
+      "credentials": {
+        "supabaseApi": {
+          "id": "DhF92cYeebQuC8JI",
+          "name": "Supabase account local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "include": "specifiedFields",
+        "fieldsToInclude": "title,content,summary",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        672,
+        32
+      ],
+      "id": "70e3e813-f72b-43dd-8d38-70df6fdd3274",
+      "name": "Aggregate Sources"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        1104,
+        32
+      ],
+      "id": "7be6b048-6f85-466a-bd65-ec61243c8a18",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "maxTokens": 4000,
+          "temperature": "={{ $('Build Quiz Prompt').first().json.settings.adapted ? 0.3 : 0.7 }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        512
+      ],
+      "id": "1e5e9a9f-6e11-4389-9d64-202e14044828",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "ku70tgxt3y7Z5GbZ",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "quizzes",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "notebook_id",
+              "fieldValue": "={{ $json.quiz.notebook_id }}"
+            },
+            {
+              "fieldId": "user_id",
+              "fieldValue": "={{ $json.quiz.user_id }}"
+            },
+            {
+              "fieldId": "title",
+              "fieldValue": "={{ $json.quiz.title }}"
+            },
+            {
+              "fieldId": "description",
+              "fieldValue": "={{ $json.quiz.description }}"
+            },
+            {
+              "fieldId": "total_questions",
+              "fieldValue": "={{ $json.quiz.total_questions }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        32
+      ],
+      "id": "c9657b2f-589f-495f-9157-5d3de54574a3",
+      "name": "Create Quiz in Supabase",
+      "credentials": {
+        "supabaseApi": {
+          "id": "DhF92cYeebQuC8JI",
+          "name": "Supabase account local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const quizId = $('Create Quiz in Supabase').first().json.id;\nconst questions = $('Parse and Check').last().json.questions;\n\nreturn questions.map((q, index) => ({\n  json: {\n    quiz_id: quizId,\n    question_number: q.question_number || (index + 1),\n    question_text: String(q.question_text || ''),\n    question_type: String(q.question_type || 'multiple_choice'),\n    options: JSON.stringify(q.options || []),\n    correct_answer: String(q.correct_answer || 'a'),\n    hint: String(q.hint || ''),\n    explanation: String(q.explanation || ''),\n    points: Number(q.points) || 1\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        32
+      ],
+      "id": "118c5bcd-524e-4027-a7bc-b057620ef043",
+      "name": "Prepare Questions for Insert"
+    },
+    {
+      "parameters": {
+        "tableId": "quiz_questions",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "quiz_id",
+              "fieldValue": "={{ $json.quiz_id }}"
+            },
+            {
+              "fieldId": "question_number",
+              "fieldValue": "={{ $json.question_number }}"
+            },
+            {
+              "fieldId": "question_text",
+              "fieldValue": "={{ $json.question_text }}"
+            },
+            {
+              "fieldId": "question_type",
+              "fieldValue": "={{ $json.question_type }}"
+            },
+            {
+              "fieldId": "options",
+              "fieldValue": "={{ $json.options }}"
+            },
+            {
+              "fieldId": "correct_answer",
+              "fieldValue": "={{ $json.correct_answer }}"
+            },
+            {
+              "fieldId": "hint",
+              "fieldValue": "={{ $json.hint }}"
+            },
+            {
+              "fieldId": "explanation",
+              "fieldValue": "={{ $json.explanation }}"
+            },
+            {
+              "fieldId": "points",
+              "fieldValue": "={{ $json.points }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2192,
+        32
+      ],
+      "id": "82b491d4-13f4-4cf2-a41b-2dc1607ee061",
+      "name": "Insert Questions to Supabase",
+      "credentials": {
+        "supabaseApi": {
+          "id": "DhF92cYeebQuC8JI",
+          "name": "Supabase account local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compter les questions insérées\nconst items = $input.all();\nconst quizId = items[0]?.json?.quiz_id;\n\nreturn [{\n  json: {\n    success: true,\n    quiz_id: quizId,\n    questions_created: items.length,\n    message: `Quiz créé avec ${items.length} questions`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2384,
+        32
+      ],
+      "id": "ac69bd94-0da7-4303-adc6-47556e1b8f7e",
+      "name": "Prepare Final Response"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "notebooks",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Webhook - Generate Quiz').first().json.body.notebook_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ new Date().toISOString() }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        32
+      ],
+      "id": "7e0282c4-c7c0-4e76-8041-79355b2e0938",
+      "name": "Update Notebook Timestamp",
+      "credentials": {
+        "supabaseApi": {
+          "id": "DhF92cYeebQuC8JI",
+          "name": "Supabase account local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT akili.adaptation_context($1::uuid, 'quiz', NULLIF($2, '')) AS ctx;",
+        "options": {
+          "queryReplacement": "={{ [ $json.body.user_id, $json.body.subject_code || '' ] }}"
+        }
+      },
+      "id": "ce3564a0-abbe-4f33-879e-7b48295a3fae",
+      "name": "Resolve Adaptation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        224,
+        32
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres Akili n8n"
+        }
+      },
+      "notes": "Règles d'adaptation de l'élève. En cas d'erreur, le quiz est généré sans adaptation (voir Build Quiz Prompt)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prompt du quiz : contenu du cours + règles d'adaptation de l'élève (vides s'il n'en a pas).\nconst body = $('Webhook - Generate Quiz').first().json.body;\nlet ctx = $('Resolve Adaptation').first().json.ctx;\nif (typeof ctx === 'string') { try { ctx = JSON.parse(ctx); } catch (e) { ctx = null; } }\nctx = ctx && typeof ctx === 'object' ? ctx : {};\nif (!ctx.signature && $('Resolve Adaptation').first().json.error) {\n  console.log('Resolve Adaptation en erreur : quiz sans adaptation');\n}\n\nconst adapted = ctx.enabled === true;\nconst c = ctx.constraints || {};\nconst count = adapted ? (Number(c.quiz_question_count) || 10) : (Number(body.num_questions) || 10);\nconst maxOptions = adapted ? Math.min(Math.max(Number(c.max_options) || 4, 2), 4) : 4;\nconst allowTF = adapted ? c.allow_true_false !== false : true;\nconst maxWords = adapted ? (Number(c.max_sentence_words) || 25) : null;\n\n// Types de questions autorisés\nlet types;\nif (!adapted) {\n  types = '- Questions à 3 choix (environ 30%)\\n   - Questions à 4 choix (environ 50%)\\n   - Questions Vrai/Faux (environ 20%)';\n} else {\n  const lines = [];\n  if (maxOptions >= 4) lines.push('- Questions à 3 ou 4 choix (question_type \"multiple_choice\")');\n  else if (maxOptions === 3) lines.push('- Questions à 3 choix exactement (question_type \"multiple_choice\")');\n  else lines.push('- Questions à 2 choix exactement (question_type \"multiple_choice\")');\n  if (allowTF) lines.push('- Quelques questions Vrai/Faux (question_type \"true_false\", au plus 20%)');\n  else lines.push('- Aucune question Vrai/Faux');\n  types = lines.join('\\n   ');\n}\n\n// Contenu du cours (limité pour rester dans la fenêtre du modèle)\nconst sources = ($input.first().json.data || []).map((s) => ({ title: s.title, summary: s.summary, content: s.content }));\nlet content = JSON.stringify(sources);\nif (content.length > 40000) content = content.slice(0, 40000);\n\nconst rules = adapted && ctx.system_fragment\n  ? `\\n${ctx.system_fragment}\\n\\n### CONTRAINTES CHIFFRÉES\\n- Nombre d'options par question : ${maxOptions} au maximum\\n- Mots par phrase : ${maxWords} au maximum\\n- Questions Vrai/Faux : ${allowTF ? 'autorisées' : 'interdites'}\\n`\n  : '';\n\nconst prompt = `Tu es un générateur de quiz éducatif pour des collégiens et lycéens. Génère un quiz en français basé sur le contenu suivant.\n\n### INSTRUCTIONS:\n1. Génère exactement ${count} questions\n2. Types de questions :\n   ${types}\n3. Pour chaque question, fournis :\n   - La question (peut contenir du LaTeX entre $...$ pour les formules)\n   - Les options de réponse\n   - La bonne réponse (id de l'option ; \"true\" ou \"false\" pour une question Vrai/Faux)\n   - Un indice pour aider l'élève\n   - La correction découpée en étapes courtes (explanation_steps)\n   - Les mots importants de la question (key_terms), écrits exactement comme dans la question\n4. Les questions sont variées et couvrent différents aspects du contenu\n5. Adapte le niveau de difficulté au contenu\n${rules}\n### FORMAT DE SORTIE (JSON strict):\n{\n  \"title\": \"Quiz sur [sujet principal]\",\n  \"description\": \"Description courte du quiz\",\n  \"questions\": [\n    {\n      \"question_number\": 1,\n      \"question_text\": \"La question ici\",\n      \"question_type\": \"multiple_choice\",\n      \"options\": [\n        {\"id\": \"a\", \"text\": \"Option A\"},\n        {\"id\": \"b\", \"text\": \"Option B\"},\n        {\"id\": \"c\", \"text\": \"Option C\"}\n      ],\n      \"correct_answer\": \"b\",\n      \"hint\": \"Un indice pour aider\",\n      \"explanation_steps\": [\"Première étape de la correction\", \"Deuxième étape\"],\n      \"key_terms\": [\"mot important\"],\n      \"notion_ref\": \"Nom de la notion du cours travaillée\"\n    }\n  ]\n}\n\n### CONTENU SOURCE:\n${content}\n\n### IMPORTANT:\n- Réponds UNIQUEMENT avec le JSON, sans texte avant ou après\n- Assure-toi que le JSON est valide\n- Les formules mathématiques sont en LaTeX entre un seul $ de chaque côté : $x^2$, $\\\\frac{1}{2}$ (jamais $$)`;\n\nreturn [{\n  json: {\n    prompt,\n    settings: { adapted, count, maxOptions, allowTF, maxWords, signature: ctx.signature || '' },\n  },\n}];\n"
+      },
+      "id": "9d7cfdef-a14e-434f-be9a-e733c905fd74",
+      "name": "Build Quiz Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lit la réponse du modèle et vérifie les contraintes. 1er essai invalide → relance avec la liste des erreurs.\n// 2e essai : on garde les questions conformes (au moins 3), sinon échec.\nconst attempt = $('Build Retry Prompt').isExecuted ? 2 : 1;\nconst settings = $('Build Quiz Prompt').first().json.settings;\nconst body = $('Webhook - Generate Quiz').first().json.body;\nconst raw = $input.first().json.text ?? $input.first().json.response ?? '';\n\nlet data = null;\nlet parseError = null;\ntry {\n  const s = String(raw).replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  data = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1));\n} catch (e) {\n  parseError = e.message;\n}\n\nconst questions = Array.isArray(data?.questions) ? data.questions : [];\nconst NEGATION = /\\bne\\b[^?.!]*\\b(pas|jamais|plus|aucun|aucune)\\b|\\bn['’][a-zàâäéèêëîïôöûùüç]+[^?.!]*\\b(pas|jamais|plus)\\b|\\bsauf\\b|toutes? les réponses|aucune (des )?réponses?/i;\nconst words = (t) => String(t || '').replace(/\\$[^$]*\\$/g, ' x ').split(/\\s+/).filter(Boolean).length;\nconst maxWords = settings.maxWords ? Math.ceil(settings.maxWords * 1.2) : null;\n\nconst checked = questions.map((q, i) => {\n  const problems = [];\n  const type = String(q.question_type || 'multiple_choice').toLowerCase().replace('-', '_');\n  const options = Array.isArray(q.options) ? q.options : [];\n  if (!q.question_text) problems.push('question vide');\n  if (type === 'true_false') {\n    if (!settings.allowTF) problems.push('question Vrai/Faux interdite');\n  } else {\n    if (options.length < 2) problems.push(\"moins de 2 options\");\n    if (options.length > settings.maxOptions) problems.push(`plus de ${settings.maxOptions} options`);\n    if (!options.some((o) => o && String(o.id) === String(q.correct_answer))) problems.push('bonne réponse absente des options');\n  }\n  if (settings.adapted) {\n    if (NEGATION.test(q.question_text || '')) problems.push('négation dans la question');\n    if (maxWords && words(q.question_text) > maxWords) problems.push(`question trop longue (plus de ${maxWords} mots)`);\n  }\n  return { q, type, problems, n: i + 1 };\n});\n\nconst issues = [];\nif (parseError) issues.push(`JSON invalide (${parseError})`);\nchecked.filter((x) => x.problems.length).forEach((x) => issues.push(`Question ${x.n} : ${x.problems.join(', ')}`));\nif (!parseError && questions.length < settings.count) issues.push(`${questions.length} questions au lieu de ${settings.count}`);\n\nif (issues.length > 0 && attempt === 1) {\n  return [{ json: { valid: false, attempt, issues } }];\n}\n\nconst kept = checked.filter((x) => x.problems.length === 0);\nif (kept.length < 3) {\n  throw new Error(`Quiz inexploitable après relance : ${issues.slice(0, 5).join(' ; ')}`);\n}\n\nconst circled = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'];\nreturn [{\n  json: {\n    valid: true,\n    attempt,\n    issues,\n    quiz: {\n      notebook_id: body.notebook_id,\n      user_id: body.user_id,\n      title: data.title || 'Quiz sans titre',\n      description: data.description || '',\n      total_questions: kept.length,\n    },\n    questions: kept.map((x, index) => {\n      const steps = Array.isArray(x.q.explanation_steps) ? x.q.explanation_steps.filter(Boolean) : [];\n      const explanation = steps.length > 0\n        ? steps.map((s, i) => `${circled[i] || `${i + 1}.`} ${s}`).join('\\n')\n        : (x.q.explanation || '');\n      return {\n        question_number: index + 1,\n        question_text: x.q.question_text,\n        question_type: x.type,\n        options: x.type === 'true_false' ? (x.q.options || []) : x.q.options,\n        correct_answer: String(x.q.correct_answer),\n        hint: x.q.hint || '',\n        explanation,\n        points: Number(x.q.points) || 1,\n      };\n    }),\n  },\n}];\n"
+      },
+      "id": "b4e83010-7320-4be4-a27d-2dbf7cc67041",
+      "name": "Parse and Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "306e630d-9785-445a-aa38-127b54122be7",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "919f9889-d714-4f4b-83a4-4e70253bd209",
+      "name": "Quiz valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Relance unique : même prompt + liste des erreurs à corriger.\nconst base = $('Build Quiz Prompt').first().json.prompt;\nconst issues = $input.first().json.issues || [];\nconst prompt = `${base}\n\n### CORRECTION DEMANDÉE\nTa réponse précédente ne respecte pas ces points :\n${issues.map((i) => `- ${i}`).join('\\n')}\nRégénère le quiz complet en corrigeant ces points. Réponds uniquement avec le JSON.`;\nreturn [{ json: { prompt } }];\n"
+      },
+      "id": "999bcf90-03c6-4a98-98d4-7e3a47083c67",
+      "name": "Build Retry Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        1104,
+        288
+      ],
+      "id": "4ae9a901-b0ae-4b39-97d9-00d6825def47",
+      "name": "Basic LLM Chain (relance)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, quiz_id: $('Prepare Final Response').first().json.quiz_id, questions_created: $('Prepare Final Response').first().json.questions_created, signature: $('Build Quiz Prompt').first().json.settings.signature, attempts: $('Parse and Check').last().json.attempt }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "921b6224-ba78-43f5-8ecd-4578d9561173",
+      "name": "Respond - Quiz Created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2736,
+        32
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Generate Quiz": {
+      "main": [
+        [
+          {
+            "node": "Resolve Adaptation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Adaptation": {
+      "main": [
+        [
+          {
+            "node": "Get Sources from Notebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sources from Notebook": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Sources": {
+      "main": [
+        [
+          {
+            "node": "Build Quiz Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Quiz Prompt": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Basic LLM Chain (relance)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Parse and Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Check": {
+      "main": [
+        [
+          {
+            "node": "Quiz valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz valide ?": {
+      "main": [
+        [
+          {
+            "node": "Create Quiz in Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Retry Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Retry Prompt": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain (relance)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain (relance)": {
+      "main": [
+        [
+          {
+            "node": "Parse and Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Quiz in Supabase": {
+      "main": [
+        [
+          {
+            "node": "Prepare Questions for Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Questions for Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert Questions to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Questions to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Prepare Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Final Response": {
+      "main": [
+        [
+          {
+            "node": "Update Notebook Timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Notebook Timestamp": {
+      "main": [
+        [
+          {
+            "node": "Respond - Quiz Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

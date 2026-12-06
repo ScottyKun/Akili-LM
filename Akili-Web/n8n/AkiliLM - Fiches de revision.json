@@ -1,0 +1,411 @@
+{
+  "name": "AkiliLM - Fiches de revision",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## AkiliLM - Fiches de revision\n\nAppelé par le backend (POST /api/studio/sheets) avec notebook_id, user_id, subject_code.\n\n1. **Resolve Adaptation** : `akili.adaptation_context(user_id, 'sheet', subject_code)` = format carte mentale (skill commun fiche-carte-mentale) + règles du profil de l'élève, et signature des skills.\n2. **Build Sheet Prompt** : cours + règles + format JSON (branches, exemple résolu, alertes…).\n3. **Parse and Check** : JSON, rubriques de la liste, 3 à 5 branches, DÉFINITION, aucune mention d'adaptation ; une relance au plus.\n4. **Respond** : la fiche en JSON. Le backend l'enregistre (akili.revision_sheets) : rien n'est écrit dans Supabase public.\n\nCredentials : Header Auth (= N8N_AUTH_HEADER), Supabase, OpenAI, Postgres Akili n8n.",
+        "height": 400,
+        "width": 520
+      },
+      "id": "22fa2f55-2cf9-48e4-b41a-e1c8ea2ca5a7",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-revision-sheet",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        32
+      ],
+      "id": "de0e5b92-9790-49c8-8c80-2cf744e1ab32",
+      "name": "Webhook - Fiche de revision",
+      "webhookId": "3acc1695-5982-48ab-94c6-c41d56f57047",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "4U9UGZuVEypFTw95",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT akili.adaptation_context($1::uuid, 'sheet', NULLIF($2, '')) AS ctx;",
+        "options": {
+          "queryReplacement": "={{ [ $json.body.user_id, $json.body.subject_code || '' ] }}"
+        }
+      },
+      "id": "0d70c5a6-67ac-4ee4-b42c-a05500ba2df3",
+      "name": "Resolve Adaptation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        224,
+        32
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres Akili n8n"
+        }
+      },
+      "notes": "Format carte mentale (commun à tous) + règles du profil de l'élève. En cas d'erreur : fiche sans règles."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "sources",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "notebook_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Webhook - Fiche de revision').first().json.body.notebook_id }}"
+            },
+            {
+              "keyName": "processing_status",
+              "condition": "eq",
+              "keyValue": "completed"
+            }
+          ]
+        },
+        "filterType": "manual",
+        "matchType": "allFilters"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        32
+      ],
+      "id": "f7c19717-a07c-409b-9c2e-51cc6815a8df",
+      "name": "Get Sources from Notebook",
+      "credentials": {
+        "supabaseApi": {
+          "id": "DhF92cYeebQuC8JI",
+          "name": "Supabase account local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "include": "specifiedFields",
+        "fieldsToInclude": "title,content,summary",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        672,
+        32
+      ],
+      "id": "4319585d-d70b-4795-ab9c-3ecc74a97321",
+      "name": "Aggregate Sources"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prompt de la fiche : contenu du cours + règles (format carte mentale commun + profil de l'élève).\nconst body = $('Webhook - Fiche de revision').first().json.body;\nlet ctx = $('Resolve Adaptation').first().json.ctx;\nif (typeof ctx === 'string') { try { ctx = JSON.parse(ctx); } catch (e) { ctx = null; } }\nctx = ctx && typeof ctx === 'object' ? ctx : {};\nif (!ctx.signature && $('Resolve Adaptation').first().json.error) console.log('Resolve Adaptation en erreur : fiche sans règles');\n\nconst adapted = ctx.enabled === true;\nconst sources = ($input.first().json.data || []).map((s) => ({ title: s.title, summary: s.summary, content: s.content }));\nlet content = JSON.stringify(sources);\nif (content.length > 40000) content = content.slice(0, 40000);\n\nconst rules = ctx.system_fragment ? `\\n${ctx.system_fragment}\\n` : '';\n\nconst prompt = `Tu crées une fiche de révision en carte mentale, en français, pour un collégien ou un lycéen, à partir du cours ci-dessous.\nUne notion au centre, 3 à 5 branches autour, un exemple résolu. Le contenu doit rester fidèle au cours.\n${rules}\n### BLOCS AUTORISÉS DANS UNE BRANCHE\n- {\"type\":\"paragraph\",\"text\":\"...\"}\n- {\"type\":\"definition\",\"term\":\"mot\",\"text\":\"définition simple\"}\n- {\"type\":\"steps\",\"title\":\"facultatif\",\"items\":[\"Titre : consigne\", \"...\"]}\n- {\"type\":\"example\",\"text\":\"Ex. : ...\"}\n- {\"type\":\"reminder\",\"text\":\"...\"}\n- {\"type\":\"tip\",\"text\":\"...\"}\n- {\"type\":\"table\",\"title\":\"facultatif\",\"columns\":[\"...\"],\"rows\":[[\"...\"]]}\n- {\"type\":\"annotated\",\"segments\":[{\"text\":\"Nous \",\"role\":null},{\"text\":\"grimp\",\"role\":\"radical\"},{\"text\":\"ons\",\"role\":\"ending\"}]}  (roles : subject, verb, complement, adjective, determiner, radical, ending, time_marker)\n\n### FORMAT DE SORTIE (JSON strict)\n{\n  \"title\": \"Nom de la notion\",\n  \"anchor\": {\"icon\": \"pizza\", \"object\": \"objet du quotidien\", \"phrase\": \"phrase courte qui relie l'objet à la notion\"},\n  \"branches\": [\n    {\"rubric\": \"DÉFINITION\", \"blocks\": [ ... ]},\n    {\"rubric\": \"RÈGLE\", \"blocks\": [ ... ]}\n  ],\n  \"worked_example\": {\"statement\": \"énoncé\", \"steps\": [\"étape 1\", \"étape 2\"], \"answer\": \"phrase-réponse complète\"},\n  \"alerts\": [\"erreur fréquente en une consigne\"],\n  \"to_remember\": [\"phrase courte\"],\n  \"key_terms\": [\"mot important écrit exactement comme dans la fiche\"],\n  \"additions\": [\"ce qui n'est pas dans le cours : exemple inventé, astuce…\"]\n}\nRubriques possibles : DÉFINITION, TYPES, FORMULES, RÈGLE, VOCABULAIRE, TABLEAU, CALCUL, CONVERTIR, TRANSFORMATION, ZOOM SUR, TERMINAISONS, FORMATION, EN PRATIQUE, À QUOI ÇA SERT ?.\nIcônes possibles : clock, scale, pool, train, ruler, pizza, book, pencil, globe, leaf, lightbulb, magnifier, puzzle, rocket, map, flask, music, heart.\n\n### CONTENU DU COURS\n${content}\n\n### IMPORTANT\n- Réponds UNIQUEMENT avec le JSON, sans texte avant ou après.\n- N'écris ni couleur, ni gras, ni HTML, ni markdown.\n- Les formules mathématiques sont en LaTeX entre un seul $ de chaque côté (jamais $$). Dans le JSON, double chaque antislash : \"$\\\\\\\\frac{3}{4}$\".\n- Ne parle jamais de l'élève, de ses difficultés ou d'une adaptation.`;\n\nreturn [{ json: { prompt, settings: { adapted, signature: ctx.signature || '' } } }];\n"
+      },
+      "id": "8a25af26-20c8-4f53-936f-f97f4cc900f9",
+      "name": "Build Sheet Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        1104,
+        32
+      ],
+      "id": "463cbfbe-d97b-41af-aa87-e6de209dbe13",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "maxTokens": 4000,
+          "temperature": 0.4
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        512
+      ],
+      "id": "cb2a36a0-ac20-4775-b76a-f217c7d1ee8b",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "ku70tgxt3y7Z5GbZ",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lit la fiche du modèle et la contrôle. 1er essai non conforme → relance avec la liste des erreurs.\n// 2e essai : corrections automatiques (troncature) si c'est possible, sinon échec.\nconst attempt = $('Build Retry Prompt').isExecuted ? 2 : 1;\nconst raw = $input.first().json.text ?? $input.first().json.response ?? '';\nconst RUBRICS = [\"DÉFINITION\", \"TYPES\", \"FORMULES\", \"RÈGLE\", \"VOCABULAIRE\", \"TABLEAU\", \"CALCUL\", \"CONVERTIR\", \"TRANSFORMATION\", \"ZOOM SUR\", \"TERMINAISONS\", \"FORMATION\", \"EN PRATIQUE\", \"À QUOI ÇA SERT ?\"];\nconst ICONS = [\"clock\", \"scale\", \"pool\", \"train\", \"ruler\", \"pizza\", \"book\", \"pencil\", \"globe\", \"leaf\", \"lightbulb\", \"magnifier\", \"puzzle\", \"rocket\", \"map\", \"flask\", \"music\", \"heart\"];\nconst BLOCKS = new Set(['paragraph', 'definition', 'steps', 'example', 'reminder', 'tip', 'table', 'annotated']);\nconst ROLES = new Set(['subject', 'verb', 'complement', 'adjective', 'determiner', 'radical', 'ending', 'time_marker']);\n// Aucune trace d'adaptation ne doit être visible par l'élève.\nconst FORBIDDEN = /\\bdys[a-zé]*\\b|\\btdah\\b|\\btroubles? (de l'attention|d'apprentissage|dys)|\\badapt[ée]+e?s? (pour|à) (toi|ton profil)/i;\n\nlet data = null, parseError = null;\ntry {\n  let s = String(raw).replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n  // « \\frac » écrit avec un seul antislash : au JSON.parse, « \\f » deviendrait un saut de page (« rac{2}{5} »).\n  s = s.replace(/(?<!\\\\)\\\\(?=(?:d?frac|tfrac|times|text|textbf|right|left|neq|nabla|begin|beta|theta|tau|sqrt|cdot|div|leq|geq|le|ge|approx|pi|infty|pm|overline|mathrm|quad|ldots|dots|circ|rho|nu|eta|bar|vec)(?![a-zA-Z]))/g, '\\\\\\\\');\n  data = JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1));\n} catch (e) { parseError = e.message; }\n\nconst str = (v) => (typeof v === 'string' ? v.trim() : '');\nconst strs = (v) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);\nconst bare = (r) => str(r).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, '');\nconst norm = (r) => RUBRICS.find((c) => bare(c) === bare(r)) ?? str(r).toUpperCase();\nconst words = (t) => String(t || '').replace(/\\$[^$]*\\$/g, ' x ').split(/\\s+/).filter(Boolean).length;\n\nconst cleanBlock = (b) => {\n  if (!b || typeof b !== 'object' || !BLOCKS.has(b.type)) return null;\n  switch (b.type) {\n    case 'definition': return str(b.term) && str(b.text) ? { type: 'definition', term: str(b.term), text: str(b.text) } : null;\n    case 'steps': { const items = strs(b.items); return items.length ? { type: 'steps', items, ...(str(b.title) ? { title: str(b.title) } : {}) } : null; }\n    case 'table': {\n      const columns = strs(b.columns);\n      const rows = Array.isArray(b.rows) ? b.rows.filter(Array.isArray).map((r) => r.map((c) => String(c ?? ''))) : [];\n      return columns.length && rows.length ? { type: 'table', columns, rows, ...(str(b.title) ? { title: str(b.title) } : {}) } : null;\n    }\n    case 'annotated': {\n      const segments = Array.isArray(b.segments) ? b.segments.filter((s) => s && typeof s.text === 'string')\n        .map((s) => ({ text: s.text, role: ROLES.has(s.role) ? s.role : null })) : [];\n      return segments.length ? { type: 'annotated', segments } : null;\n    }\n    default: return str(b.text) ? { type: b.type, text: str(b.text) } : null;\n  }\n};\nconst blockWords = (b) => b.type === 'definition' ? words(b.term + ' ' + b.text)\n  : b.type === 'steps' ? words(b.items.join(' ')) : b.type === 'table' ? 0\n  : b.type === 'annotated' ? words(b.segments.map((s) => s.text).join('')) : words(b.text);\n\nconst issues = [];\nif (parseError) issues.push(`JSON invalide (${parseError})`);\nconst d = data && typeof data === 'object' ? data : {};\nconst title = str(d.title);\nif (!parseError && !title) issues.push('titre absent');\n\nlet branches = (Array.isArray(d.branches) ? d.branches : []).map((br, i) => {\n  const rubric = norm(br?.rubric);\n  const blocks = (Array.isArray(br?.blocks) ? br.blocks : []).map(cleanBlock).filter(Boolean);\n  const problems = [];\n  if (!RUBRICS.includes(rubric)) problems.push(`rubrique « ${br?.rubric ?? ''} » hors liste`);\n  if (blocks.length === 0) problems.push('aucun bloc valide');\n  if (blocks.length > 3) problems.push('plus de 3 blocs');\n  const w = blocks.reduce((n, b) => n + blockWords(b), 0);\n  if (w > 60) problems.push(`trop longue (${w} mots, 40 attendus)`);\n  return { rubric, blocks, problems, n: i + 1 };\n});\nbranches.filter((b) => b.problems.length).forEach((b) => issues.push(`Branche ${b.n} : ${b.problems.join(', ')}`));\nif (!parseError && (branches.length < 3 || branches.length > 5)) issues.push(`${branches.length} branches au lieu de 3 à 5`);\nif (!parseError && !branches.some((b) => b.rubric === 'DÉFINITION')) issues.push('branche DÉFINITION absente');\n\nconst we = d.worked_example && typeof d.worked_example === 'object' ? d.worked_example : {};\nconst workedExample = { statement: str(we.statement), steps: strs(we.steps), answer: str(we.answer) };\nif (!parseError && (!workedExample.statement || !workedExample.answer)) issues.push('worked_example incomplet (statement et answer obligatoires)');\nlet alerts = strs(d.alerts);\nif (alerts.length > 2) issues.push(`${alerts.length} alertes au lieu de 2 au plus`);\nif (!parseError && FORBIDDEN.test(JSON.stringify({ ...d, additions: [] }))) issues.push(\"la fiche mentionne un trouble ou une adaptation : c'est interdit\");\n\nif (issues.length > 0 && attempt === 1) return [{ json: { valid: false, attempt, issues } }];\n\n// 2e essai : on garde ce qui est exploitable.\nif (FORBIDDEN.test(JSON.stringify({ ...d, additions: [] }))) throw new Error('Fiche refusée : mention d’une adaptation');\nbranches = branches.filter((b) => RUBRICS.includes(b.rubric) && b.blocks.length > 0).map((b) => ({ rubric: b.rubric, blocks: b.blocks.slice(0, 3) }));\nconst def = branches.findIndex((b) => b.rubric === 'DÉFINITION');\nif (def > 0) branches.unshift(...branches.splice(def, 1));\nbranches = branches.slice(0, 5);\nif (!title || branches.length < 2) throw new Error(`Fiche inexploitable après relance : ${issues.slice(0, 5).join(' ; ')}`);\n\nconst anchor = d.anchor && typeof d.anchor === 'object' ? d.anchor : {};\nconst sheet = {\n  title,\n  anchor: { icon: ICONS.includes(str(anchor.icon)) ? str(anchor.icon) : 'lightbulb', object: str(anchor.object), phrase: str(anchor.phrase) },\n  branches,\n  ...(workedExample.statement && workedExample.answer ? { worked_example: workedExample } : {}),\n  alerts: alerts.slice(0, 2),\n  to_remember: strs(d.to_remember).slice(0, 3),\n  key_terms: strs(d.key_terms).slice(0, 8),\n  additions: strs(d.additions),\n};\nreturn [{ json: { valid: true, attempt, issues, sheet } }];\n"
+      },
+      "id": "30ba05fc-8d55-4feb-8cf0-d1a5fea3d48f",
+      "name": "Parse and Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "28941638-6204-41c6-99a1-1c7cdf644ba8",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "856aac60-eebe-4a51-a936-d2226c119514",
+      "name": "Fiche valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Relance unique : même prompt + liste des erreurs à corriger.\nconst base = $('Build Sheet Prompt').first().json.prompt;\nconst issues = $input.first().json.issues || [];\nconst prompt = `${base}\n\n### CORRECTION DEMANDÉE\nTa réponse précédente ne respecte pas ces points :\n${issues.map((i) => `- ${i}`).join('\\n')}\nRégénère la fiche complète en corrigeant ces points. Réponds uniquement avec le JSON.`;\nreturn [{ json: { prompt } }];\n"
+      },
+      "id": "e3299959-d4f5-4145-a312-c64f67d0d72a",
+      "name": "Build Retry Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        1104,
+        288
+      ],
+      "id": "52eca224-0cd4-4dce-9b19-e64b2784da90",
+      "name": "Basic LLM Chain (relance)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, sheet: $json.sheet, signature: $('Build Sheet Prompt').first().json.settings.signature, attempts: $json.attempt }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "68f45362-6c6a-438d-b6be-0c2e455dcd54",
+      "name": "Respond - Fiche",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1776,
+        32
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Fiche de revision": {
+      "main": [
+        [
+          {
+            "node": "Resolve Adaptation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Adaptation": {
+      "main": [
+        [
+          {
+            "node": "Get Sources from Notebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sources from Notebook": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Sources": {
+      "main": [
+        [
+          {
+            "node": "Build Sheet Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Sheet Prompt": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Basic LLM Chain (relance)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Parse and Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Check": {
+      "main": [
+        [
+          {
+            "node": "Fiche valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fiche valide ?": {
+      "main": [
+        [
+          {
+            "node": "Respond - Fiche",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Retry Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Retry Prompt": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain (relance)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain (relance)": {
+      "main": [
+        [
+          {
+            "node": "Parse and Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "tags": []
+}

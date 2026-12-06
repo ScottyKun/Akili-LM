@@ -1,0 +1,80 @@
+import {
+  Atom,
+  Book,
+  BookOpen,
+  Brain,
+  Calculator,
+  Code,
+  Compass,
+  Cpu,
+  Drama,
+  Dumbbell,
+  Earth,
+  Feather,
+  FlaskConical,
+  Footprints,
+  Globe,
+  Landmark,
+  Languages,
+  Leaf,
+  Library,
+  Lightbulb,
+  Map,
+  Microscope,
+  Monitor,
+  Music,
+  Palette,
+  PenTool,
+  Pi,
+  Scale,
+  Scroll,
+  Settings,
+  Sigma,
+  TrendingUp,
+  type LucideIcon,
+} from 'lucide-react';
+
+/**
+ * Icônes proposées pour les matières. Le backend stocke le nom (kebab-case, convention Lucide) ;
+ * ajouter une icône ici la rend disponible dans l'écran d'administration du catalogue.
+ */
+export const subjectIcons: Record<string, LucideIcon> = {
+  atom: Atom,
+  book: Book,
+  'book-open': BookOpen,
+  brain: Brain,
+  calculator: Calculator,
+  code: Code,
+  compass: Compass,
+  cpu: Cpu,
+  drama: Drama,
+  dumbbell: Dumbbell,
+  earth: Earth,
+  feather: Feather,
+  'flask-conical': FlaskConical,
+  footprints: Footprints,
+  globe: Globe,
+  landmark: Landmark,
+  languages: Languages,
+  leaf: Leaf,
+  library: Library,
+  lightbulb: Lightbulb,
+  map: Map,
+  microscope: Microscope,
+  monitor: Monitor,
+  music: Music,
+  palette: Palette,
+  'pen-tool': PenTool,
+  pi: Pi,
+  scale: Scale,
+  scroll: Scroll,
+  settings: Settings,
+  sigma: Sigma,
+  'trending-up': TrendingUp,
+};
+
+export const subjectIconNames = Object.keys(subjectIcons).sort();
+
+/** Icône d'une matière, avec repli si le nom n'est pas connu de cette version du frontend. */
+export const subjectIcon = (name: string | null | undefined): LucideIcon =>
+  (name && subjectIcons[name]) || BookOpen;
